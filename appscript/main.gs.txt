@@ -1,0 +1,139 @@
+// ================================
+// ARQUIVO SEGURO PARA GITHUB
+// ================================
+
+const SPREADSHEET_ID = PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID");
+
+// =============================================
+// ============   RECEBIMENTO (POST) ===========
+// =============================================
+
+function doPost(e) {
+  try {
+    if (!e || !e.parameter) {
+      return respond({ status: "error", message: "Nenhum parâmetro recebido." });
+    }
+
+    if (!SPREADSHEET_ID) {
+      return respond({ status: "error", message: "SPREADSHEET_ID não configurado." });
+    }
+
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+
+    const dados = {
+      datahora: e.parameter.datahora || "",
+      responsavel: e.parameter.responsavel || "",
+      sala: e.parameter.sala || "",
+      temperatura: e.parameter.temperatura || "",
+      umidade: e.parameter.umidade || "",
+      luz: e.parameter.luz || "",
+      obs: e.parameter.obs || "",
+    };
+
+    const RAW_SHEET = "DadosBrutos";
+    let sheet = ss.getSheetByName(RAW_SHEET);
+
+    if (!sheet) {
+      sheet = ss.insertSheet(RAW_SHEET);
+      sheet.appendRow(["datahora", "responsavel", "sala", "temperatura", "umidade", "luz", "obs"]);
+    }
+
+    sheet.appendRow([
+      dados.datahora,
+      dados.responsavel,
+      dados.sala,
+      dados.temperatura,
+      dados.umidade,
+      dados.luz,
+      dados.obs,
+    ]);
+
+    return respond({ status: "ok" });
+
+  } catch (err) {
+    return respond({ status: "error", message: err.toString() });
+  }
+}
+
+// =============================================
+// ===============     GET     =================
+// =============================================
+
+function doGet(e) {
+  if (!e) e = { parameter: {} };
+
+  const action = e.parameter.action;
+
+  if (action === "getData") {
+    return getDadosPlanilha();
+  }
+
+  return respond({
+    status: "info",
+    message: "Web App ativo! Use ?action=getData para obter os dados."
+  });
+}
+
+// =============================================
+// ========   BUSCA E ENVIO DE DADOS    ========
+// =============================================
+
+function getDadosPlanilha() {
+  try {
+    if (!SPREADSHEET_ID) {
+      return respond({ status: "error", message: "SPREADSHEET_ID não configurado." });
+    }
+
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const sheet = ss.getSheetByName("DadosBrutos");
+
+    if (!sheet) {
+      return respond({ status: "error", message: "A aba DadosBrutos não existe!" });
+    }
+
+    const data = sheet.getDataRange().getValues();
+
+    if (data.length <= 1) {
+      return respond({ status: "success", data: [] });
+    }
+
+    const headers = data[0];
+    const registros = [];
+
+    for (let i = 1; i < data.length; i++) {
+      const row = data[i];
+      if (!row[0]) continue;
+
+      const registro = {};
+
+      headers.forEach((cabecalho, index) => {
+        let valor = row[index];
+        if (valor instanceof Date) {
+          valor = Utilities.formatDate(
+            valor,
+            "America/Sao_Paulo",
+            "dd/MM/yyyy HH:mm"
+          );
+        }
+        registro[cabecalho] = String(valor || "").trim();
+      });
+
+      registros.push(registro);
+    }
+
+    return respond({ status: "success", data: registros });
+
+  } catch (err) {
+    return respond({ status: "error", message: err.toString() });
+  }
+}
+
+// =============================================
+// ==========   FUNÇÃO AUXILIAR JSON   =========
+// =============================================
+
+function respond(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}

@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Dashboard - Controle de Temperatura CDI</title>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+  :root{
+    --bg: #f4f6f9; --card:#ffffff; --text:#222;
+    --primary: #2d7d46; --primary-dark:#1e5c32; --accent:#1565c0;
+    --muted:#6c757d; --shadow: 0 6px 18px rgba(16,24,40,0.06);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root{
+      --bg:#0b1220; --card:#071427; --text:#e6eef6;
+      --muted:#9aa8b3; --shadow: 0 6px 18px rgba(0,0,0,0.6);
+    }
+  }
+
+  *{box-sizing:border-box;margin:0;padding:0;font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif}
+  body{background:var(--bg);color:var(--text);padding-bottom:40px}
+  .container{max-width:1200px;margin:22px auto;padding:18px}
+
+.header{
+  background:var(--card);
+  padding:14px 18px;
+  border-radius:12px;
+  box-shadow:var(--shadow);
+  display:flex;
+  gap:14px;
+  align-items:center;
+  justify-content:space-between;
+  margin-bottom:16px;
+}
+.header-left{display:flex;gap:14px;align-items:center}
+.logo{height:56px;object-fit:contain;border-radius:6px}
+.title h1{color:var(--primary);font-size:20px;margin-bottom:2px}
+.title p{color:var(--muted);font-size:13px;margin-top:0}
+
+.header-actions{display:flex;gap:10px;align-items:center}
+.btn{
+  background:var(--primary);
+  color:#fff;
+  padding:9px 14px;
+  border-radius:10px;
+  border:0;
+  cursor:pointer;
+  font-weight:700;
+  font-size:13px;
+  box-shadow: none;
+  text-decoration:none;
+  display:inline-block;
+  text-align:center;
+}
+.btn.ghost{background:transparent;color:var(--primary);border:1px solid rgba(45,125,70,0.12)}
+.btn.secondary{background:var(--accent)}
+.btn.small{padding:7px 10px;font-size:13px}
+
+.controls{
+  background:var(--card);
+  padding:12px;
+  border-radius:12px;
+  display:flex;
+  gap:12px;
+  align-items:flex-end;
+  flex-wrap:wrap;
+  box-shadow:var(--shadow);
+  margin-bottom:16px;
+}
+.controls label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
+.controls select, .controls input{padding:9px;border-radius:8px;border:1px solid #e6e9ec;min-width:150px;background:transparent;color:var(--text)}
+.controls .spacer{margin-left:auto}
+
+.dashboard{display:grid;grid-template-columns:repeat(12,1fr);gap:14px;align-items:start}
+.card{background:var(--card);padding:14px;border-radius:12px;box-shadow:var(--shadow)}
+
+.stats-bar{grid-column:1/-1;display:flex;gap:14px;flex-wrap:wrap;align-items:stretch}
+.stat{flex:1;min-width:160px;padding:12px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.00));}
+.stat .v{font-size:20px;font-weight:800;color:var(--primary)}
+.stat .k{font-size:13px;color:var(--muted);margin-top:6px}
+
+.card-graph{grid-column:1/-1;height:420px;display:flex;flex-direction:column}
+.card-graph canvas{flex:1;width:100% !important;height:100% !important}
+
+.table-card{grid-column:1/-1}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{background:transparent;padding:10px;text-align:left;color:var(--primary);position:sticky;top:0;z-index:1}
+td{padding:10px;border-bottom:1px solid rgba(0,0,0,0.06)}
+tr:hover td{background:rgba(0,0,0,0.02)}
+
+#loading{padding:18px;text-align:center;color:var(--muted)}
+#error{display:none;padding:12px;border-radius:8px;color:#8a1f1f;background:#fdecea;border:1px solid #f5c2c2;margin-bottom:12px}
+
+@media print {
+
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  body.print-resume .header,
+  body.print-resume .controls,
+  body.print-resume .header-actions,
+  body.print-resume .card-graph,
+  body.print-resume .btn,
+  body.print-resume a {
+    display:none !important;
+  }
+
+  body.print-resume #print-resume {
+    display:block !important; 
+    margin:8px 12px; 
+  }
+
+  body.print-resume #stats {
+    display:none !important; 
+  }
+
+  body.print-resume table,
+  body.print-resume th,
+  body.print-resume td {
+    border:1px solid #bbb !important;
+    font-size:10px !important;
+    padding:4px !important;
+    line-height:1.1 !important;
+  }
+
+  body.print-resume th {
+    background:#eaeaea !important;
+    color:#111 !important;
+  }
+
+  body.print-completo {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  @page {
+    size: A4 landscape;
+    margin: 15mm;
+  }
+
+  body.print-completo .controls,
+  body.print-completo .header-actions,
+  body.print-completo .btn,
+  body.print-completo a {
+    display:none !important;
+  }
+
+  body.print-completo #print-first {
+    page-break-after: always;
+  }
+
+  canvas {
+    max-height: 350px !important;
+  }
+}
+
+@media (max-width:900px){
+  .controls{flex-direction:column;align-items:stretch}
+  .header{flex-direction:column;align-items:flex-start;gap:12px}
+  .header-actions{width:100%;justify-content:space-between}
+}
+</style>
+</head>
+<body>
+
+<div id="print-resume" style="display:none;">
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:6px">
+    <img src="assets/img/logo.png" alt="Logo HRAV" style="height:42px">
+    <div>
+      <div style="font-weight:800;font-size:13px">RELATÓRIO RESUMIDO – CONTROLE DE TEMPERATURA</div>
+      <div id="print-info" style="font-size:11px;margin-top:6px"></div>
+    </div>
+  </div>
+</div>
+
+<div class="container">
+  <div class="header">
+    <div class="header-left">
+      <img src="assets/img/logo.png" alt="HRAV logo" class="logo">
+      <div class="title">
+        <h1>Dashboard - Controle de Temperatura</h1>
+        <p>CDI - Relatórios e Indicadores</p>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      
+      <!-- BOTÃO DE VOLTAR (agora link real estilizado) -->
+      <a href="index.html" class="btn small ghost">Voltar ao Formulário</a>
+
+      <button class="btn small secondary" id="btnComplete"
+        onclick="imprimirCompleto()"
+        style="background:#1a5276;">
+        Relatório Completo
+      </button>
+
+      <button class="btn small" id="btnResume" onclick="imprimirResumo()">Relatório Resumido</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div>
+      <label for="mes">Mês:</label>
+      <select id="mes">
+        <option value="">Todos os meses</option>
+        <option value="1">Janeiro</option><option value="2">Fevereiro</option><option value="3">Março</option>
+        <option value="4">Abril</option><option value="5">Maio</option><option value="6">Junho</option>
+        <option value="7">Julho</option><option value="8">Agosto</option><option value="9">Setembro</option>
+        <option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option>
+      </select>
+    </div>
+
+    <div>
+      <label for="ano">Ano:</label>
+      <select id="ano"></select>
+    </div>
+
+    <div>
+      <label for="sala">Sala:</label>
+      <select id="sala">
+        <option value="">Todas as salas</option>
+        <option>Raio-X sala 1</option>
+        <option>Raio-X sala 2</option>
+        <option>TC - Sala de Comando</option>
+        <option>TC - Sala de Exames</option>
+        <option>TC - Estufa de Contraste</option>
+        <option>RM - Sala de Comando</option>
+        <option>RM - Sala de Exames</option>
+      </select>
+    </div>
+
+    <div class="spacer">
+      <button class="btn" onclick="carregarDados()">Atualizar Dashboard</button>
+    </div>
+  </div>
+
+  <div id="error"></div>
+  <div id="loading">Carregando dados...</div>
+
+  <div id="dashboard" class="dashboard" style="display:none;">
+
+    <div class="stats-bar card" id="stats"></div>
+
+    <div class="card card-graph" id="print-first">
+      <div id="print-first-header" style="display:none;margin-bottom:10px;font-weight:700;font-size:14px;"></div>
+      <h2 style="margin-top:0;color:var(--primary)">Temperatura x Umidade</h2>
+      <canvas id="grafico"></canvas>
+    </div>
+
+    <div class="card table-card">
+      <h2 style="margin-top:0;color:var(--primary)">Registros</h2>
+      <div class="table-wrap">
+        <table id="tabela">
+          <thead>
+            <tr>
+              <th>Data/Hora</th>
+              <th>Sala</th>
+              <th>Responsável</th>
+              <th>Temp (°C)</th>
+              <th>Umidade (%)</th>
+              <th>Luz</th>
+              <th>Obs</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const API = "https://script.google.com/macros/s/AKfycbwiu0HggTwNovVo1kshO84fiNZrybhcjku4GKH7fo_-C1ja9FhYgj8uo_FfKoqDiQHwtA/exec";
+let dados = [], grafico = null;
+
+function preencherAnos(){
+  const anoAtual = new Date().getFullYear();
+  const s = document.getElementById('ano');
+  s.innerHTML = '';
+  for(let i=anoAtual;i>=anoAtual-5;i--){
+    const op = document.createElement('option'); 
+    op.value = i; 
+    op.textContent = i;
+    if(i===anoAtual) op.selected = true;
+    s.appendChild(op);
+  }
+}
+preencherAnos();
+
+async function carregarDados(){
+  document.getElementById('dashboard').style.display='none';
+  document.getElementById('loading').style.display='block';
+  document.getElementById('error').style.display='none';
+  try{
+    const r = await fetch(API + '?action=getData', {cache: "no-store"});
+    const json = await r.json();
+    if(json.status !== 'success') throw new Error(json.message || 'Erro no retorno da API');
+    dados = json.data || [];
+    processar();
+  }catch(e){
+    document.getElementById('error').innerText = 'Erro ao obter dados: ' + (e.message || e);
+    document.getElementById('error').style.display='block';
+  }finally{
+    document.getElementById('loading').style.display='none';
+  }
+}
+
+function processar(){
+  const mes = document.getElementById('mes').value;
+  const ano = document.getElementById('ano').value;
+  const sala = document.getElementById('sala').value;
+
+  const filtrados = dados.filter(r => {
+    if(!r.datahora) return false;
+    const [d] = r.datahora.split(' ');
+    const [dia, mm, aaaa] = d.split('/').map(Number);
+    if(mes && mm != mes) return false;
+    if(ano && aaaa != ano) return false;
+    if(sala && r.sala !== sala) return false;
+    return true;
+  });
+
+  atualizarEstatisticas(filtrados);
+  atualizarTabela(filtrados);
+  atualizarGrafico(filtrados);
+  atualizarCabecalhoImpressao();
+
+  document.getElementById('dashboard').style.display='grid';
+}
+
+function atualizarEstatisticas(arr){
+  const container = document.getElementById('stats');
+  if(!arr || arr.length===0){
+    container.innerHTML = `
+      <div class="stat"><div class="v">0</div><div class="k">Total de registros</div></div>
+      <div class="stat"><div class="v">-</div><div class="k">Temperatura média</div></div>
+      <div class="stat"><div class="v">-</div><div class="k">Umidade média</div></div>
+      <div class="stat"><div class="v">- / -</div><div class="k">Máx / Mín Temp</div></div>`;
+    return;
+  }
+
+  const agg = arr.reduce((acc,r)=>{
+    const t = parseFloat(String(r.temperatura||'0').replace(',', '.'))||0;
+    const u = parseInt(String(r.umidade||'0'))||0;
+    acc.temp += t; acc.umid += u;
+    acc.maxTemp = Math.max(acc.maxTemp, t); 
+    acc.minTemp = Math.min(acc.minTemp, t);
+    return acc;
+  }, {temp:0,umid:0,maxTemp:-Infinity,minTemp:Infinity});
+
+  const mediaTemp = agg.temp / arr.length;
+  const mediaUmid = agg.umid / arr.length;
+
+  container.innerHTML = `
+    <div class="stat"><div class="v">${arr.length}</div><div class="k">Total de registros</div></div>
+    <div class="stat"><div class="v">${mediaTemp.toFixed(1)}°C</div><div class="k">Temperatura média</div></div>
+    <div class="stat"><div class="v">${Math.round(mediaUmid)}%</div><div class="k">Umidade média</div></div>
+    <div class="stat"><div class="v">${agg.maxTemp.toFixed(1)}°C / ${agg.minTemp.toFixed(1)}°C</div><div class="k">Máx / Mín Temp</div></div>
+  `;
+}
+
+function atualizarTabela(arr){
+  const tbody = document.querySelector('#tabela tbody');
+  tbody.innerHTML = '';
+  if(!arr || arr.length===0) return;
+
+  const sorted = arr.slice().sort((a,b)=>{
+    return parseDateTime(b.datahora) - parseDateTime(a.datahora);
+  });
+
+  sorted.forEach(r=>{
+    const tr = document.createElement('tr');
+    const obs = (r.obs || '').replace(/\n/g,' ');
+    tr.innerHTML = `
+      <td>${r.datahora||'-'}</td>
+      <td>${r.sala||'-'}</td>
+      <td>${r.responsavel||'-'}</td>
+      <td>${r.temperatura||'-'}</td>
+      <td>${r.umidade||'-'}</td>
+      <td>${r.luz||'-'}</td>
+      <td>${obs||'-'}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function parseDateTime(str){
+  const [dpart, tpart] = str.split(' ');
+  const [dd, mm, yyyy] = dpart.split('/').map(Number);
+  const [hh=0, min=0, sec=0] = (tpart||'').split(':').map(Number);
+  return new Date(yyyy, mm-1, dd, hh, min, sec);
+}
+
+function atualizarGrafico(arr){
+  const labels = arr.map(r=>r.datahora);
+  const temps = arr.map(r=>parseFloat(String(r.temperatura||'').replace(',', '.')) || null);
+  const umids = arr.map(r=>parseInt(String(r.umidade||'')) || null);
+
+  const ctx = document.getElementById('grafico').getContext('2d');
+  if(grafico) grafico.destroy();
+
+  if(!temps.some(v=>v!==null) && !umids.some(v=>v!==null)){
+    grafico = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: ['Nenhum registro'],
+        datasets: [{ data: [0], label: 'Sem dados' }]
+      },
+      options:{responsive:true}
+    });
+    return;
+  }
+
+  grafico = new Chart(ctx, {
+    type:'line',
+    data:{
+      labels: labels,
+      datasets:[
+        {
+          label:'Temperatura (°C)',
+          data: temps.map(v=>v===null?NaN:v),
+          borderColor:'#e74c3c',
+          backgroundColor:'rgba(231,76,60,0.06)',
+          tension:0.25,
+          pointRadius:3,
+          yAxisID:'y'
+        },
+        {
+          label:'Umidade (%)',
+          data: umids.map(v=>v===null?NaN:v),
+          borderColor:'#3498db',
+          backgroundColor:'rgba(52,152,219,0.06)',
+          tension:0.25,
+          pointRadius:3,
+          yAxisID:'y1'
+        }
+      ]
+    },
+    options:{
+      responsive:true,
+      maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      scales:{
+        x:{ title:{display:true,text:'Data/Hora'} },
+        y:{ position:'left', title:{text:'Temperatura (°C)'} },
+        y1:{ position:'right', grid:{drawOnChartArea:false}, title:{text:'Umidade (%)'} }
+      }
+    }
+  });
+}
+
+function atualizarCabecalhoImpressao(){
+  const mesSel = document.getElementById('mes').value;
+  const anoSel = document.getElementById('ano').value;
+  const salaSel = document.getElementById('sala').value;
+
+  const meses = ["","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+
+  const texto = `Sala: ${salaSel || 'Todas'} • Mês: ${mesSel ? meses[mesSel] : 'Todos'} • Ano: ${anoSel || 'Todos'} • Gerado em: ${new Date().toLocaleString('pt-BR')}`;
+
+  document.getElementById('print-info').textContent = texto;
+
+  const header = document.getElementById('print-first-header');
+  header.textContent = texto;
+}
+
+function imprimirCompleto(){
+  document.body.classList.add('print-completo');
+  window.print();
+  document.body.classList.remove('print-completo');
+}
+
+function imprimirResumo(){
+  document.body.classList.add('print-resume');
+  window.print();
+  document.body.classList.remove('print-resume');
+}
+</script>
+
+</body>
+</html>

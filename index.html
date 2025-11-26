@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>Registro de Temperatura</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<style>
+    body { font-family: Arial; margin: 20px; background: #f7f7f7; }
+    .card { background: white; padding: 20px; max-width: 520px; margin: auto; border-radius: 10px; box-shadow: 0 0 10px #ccc; }
+
+    input, select, textarea {
+        width:100%; padding:10px; margin-top:10px;
+        border-radius:5px; border:1px solid #aaa; box-sizing:border-box;
+    }
+
+    input:focus, select:focus, textarea:focus {
+        outline: 2px solid #2d7d46;
+        outline-offset: 2px;
+    }
+
+    input.error { border: 2px solid #d32f2f; }
+
+    button {
+        background:#2d7d46; color:white; padding:12px; border:none;
+        border-radius:5px; width:100%; margin-top:15px;
+        font-size:16px; cursor:pointer;
+        transition: background-color 0.3s;
+    }
+
+    button:disabled {
+        background:#7a9c87;
+        cursor:not-allowed;
+    }
+
+    /* Botão Relatório (versão link estilizado) */
+    .btn-dashboard-link {
+        display: block;
+        text-align: center;
+        background: #1565c0;
+        color: white;
+        padding: 12px;
+        border-radius: 5px;
+        margin-top: 10px;
+        font-size: 16px;
+        text-decoration: none;
+        transition: background-color 0.3s;
+    }
+
+    .btn-dashboard-link:hover {
+        background: #0d47a1;
+    }
+
+    .header-box {
+        display:flex; align-items:center;
+        background:#fff; border-radius:10px;
+        padding:10px; margin-bottom:12px;
+    }
+    .header-box img { height:60px; margin-right:15px; }
+    .header-title{ font-size:20px; font-weight:bold; color:#2d7d46; }
+
+    .box-field{
+        border:1px solid #2d7d46; padding:12px;
+        margin-bottom:12px; border-radius:8px; background:#f9f9f9;
+    }
+    .box-field label{ font-weight:bold; color:#2d7d46; }
+
+    .msg { padding:10px; border-radius:6px; margin-bottom:12px; display:none; }
+    .msg.ok { background:#e6f7ea; color:#166a2b; border:1px solid #bfe6c6; }
+    .msg.err { background:#fdecea; color:#8a1f1f; border:1px solid #f5c2c2; }
+
+    .temp-warning {
+        display: none;
+        padding: 8px;
+        margin-top: 5px;
+        background: #fff3e0;
+        border: 1px solid #ffcc80;
+        border-radius: 4px;
+        color: #e65100;
+        font-size: 14px;
+    }
+</style>
+</head>
+
+<body>
+<div class="card">
+
+    <div class="header-box">
+        <img src="assets/img/logo.png" alt="logo">
+        <div class="header-title">Controle de Temperatura CDI</div>
+    </div>
+
+    <h2 style="margin-top:0">Registro de Temperatura da Sala</h2>
+
+    <div id="msgOk" class="msg ok">Registro enviado com sucesso.</div>
+    <div id="msgErr" class="msg err">Erro ao enviar. Verifique sua conexão.</div>
+
+    <form id="formReg">
+
+        <div class="box-field">
+            <label>Responsável pelo registro</label>
+            <input type="text" name="responsavel" placeholder="Seu nome completo" required>
+        </div>
+
+        <div class="box-field">
+            <label>Sala</label>
+            <select name="sala" required>
+                <option value="">Selecione...</option>
+                <option>Raio-X sala 1</option>
+                <option>Raio-X sala 2</option>
+                <option>TC - Sala de Comando</option>
+                <option>TC - Sala de Exames</option>
+                <option>TC - Estufa de Contraste</option>
+                <option>RM - Sala de Comando</option>
+                <option>RM - Sala de Exames</option>
+            </select>
+        </div>
+
+        <div class="box-field">
+            <label>Temperatura (°C)</label>
+            <input type="text" id="temperatura" name="temperatura" placeholder="00,00" inputmode="numeric" required>
+            <div id="tempWarning" class="temp-warning">
+                ⚠️ Temperatura esperada (10°C a 45°C)
+            </div>
+        </div>
+
+        <div class="box-field">
+            <label>Umidade (%)</label>
+            <input type="number" id="umidade" name="umidade" min="0" max="99" placeholder="00" inputmode="numeric" required>
+        </div>
+
+        <div class="box-field">
+            <label>Indicador luminoso funcionando?</label>
+            <select name="luz" required>
+                <option value="">Selecione...</option>
+                <option>Sim</option>
+                <option>Não</option>
+                <option>Não se aplica</option>
+            </select>
+        </div>
+
+        <div class="box-field">
+            <label>Observações (opcional)</label>
+            <textarea name="obs" rows="1"></textarea>
+        </div>
+
+        <div class="box-field">
+            <label>Data e Hora do Registro</label>
+            <div id="dataHora" style="margin-top:10px; font-weight:bold;"></div>
+        </div>
+
+        <button type="submit" id="submitBtn">Enviar Registro</button>
+
+        <a href="dashboard.html" class="btn-dashboard-link">📊 Relatório</a>
+
+    </form>
+</div>
+
+<script>
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwiu0HggTwNovVo1kshO84fiNZrybhcjku4GKH7fo_-C1ja9FhYgj8uo_FfKoqDiQHwtA/exec";
+
+// Atualizar automaticamente a data e hora
+function atualizarDataHora(){
+    const agora = new Date();
+    const data = agora.toLocaleDateString("pt-BR");
+    const hora = agora.toLocaleTimeString("pt-BR", { hour12:false }).slice(0,5);
+    document.getElementById("dataHora").textContent = data + " " + hora;
+}
+atualizarDataHora();
+setInterval(atualizarDataHora, 60000);
+
+// Máscara corrigida da temperatura
+document.getElementById("temperatura").addEventListener("input", function () {
+    let raw = this.value.replace(",", "").replace(".", "").replace(/\D/g, "");
+
+    if (raw.length === 0) {
+        this.value = "";
+        validarTemperatura();
+        return;
+    }
+
+    if (raw.length === 1) raw = "00" + raw;
+    if (raw.length === 2) raw = "0" + raw;
+
+    const parteInteira = raw.slice(0, -2).replace(/^0+(?=\d)/, "");
+    const decimais = raw.slice(-2);
+
+    this.value = parteInteira + "," + decimais;
+
+    setTimeout(validarTemperatura, 10);
+});
+
+// Validação simples de temperatura
+function validarTemperatura() {
+    const tempInput = document.getElementById("temperatura");
+    const warning = document.getElementById("tempWarning");
+    const valor = parseFloat(tempInput.value.replace(",", "."));
+
+    if (isNaN(valor)) return false;
+
+    if (valor < 10 || valor > 45) {
+        warning.style.display = "block";
+        tempInput.classList.add("error");
+        return false;
+    }
+
+    warning.style.display = "none";
+    tempInput.classList.remove("error");
+    return true;
+}
+
+document.getElementById("temperatura").addEventListener("blur", validarTemperatura);
+
+// Umidade limitada a 2 dígitos
+document.getElementById("umidade").addEventListener("input", function(){
+    this.value = this.value.replace(/\D/g,"").slice(0,2);
+});
+
+// Envio do formulário
+document.getElementById("formReg").addEventListener("submit", function(e){
+    e.preventDefault();
+
+    if (!validarTemperatura()) return;
+
+    const submitBtn = document.getElementById("submitBtn");
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Enviando...";
+
+    const form = document.getElementById("formReg");
+    const dados = new FormData(form);
+
+    const dataHora = document.getElementById("dataHora").textContent;
+    dados.append("dataHora", dataHora);
+
+    fetch(APPS_SCRIPT_URL, { method: "POST", body: dados })
+    .then(r => r.json())
+    .then(res => {
+        if(res.status === "ok"){
+            document.getElementById("msgOk").style.display = "block";
+            form.reset();
+            atualizarDataHora();
+        } else {
+            document.getElementById("msgErr").style.display = "block";
+        }
+    })
+    .catch(err => {
+        document.getElementById("msgErr").style.display = "block";
+        console.error(err);
+    })
+    .finally(() => {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Enviar Registro";
+    });
+});
+</script>
+
+</body>
+</html>
